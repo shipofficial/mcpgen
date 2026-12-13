@@ -1,0 +1,160 @@
+# Printful curated MCP server (demo). 21 tools: 14 read, 5 write, 2 destructive.
+name: printful-mcp
+display_name: Printful
+vendor: Printful
+version: 0.1.0
+spec: https://developers.printful.com/docs/openapi.json
+env_prefix: PRINTFUL
+tool_prefix: printful
+rate_limit_rps: 2        # Printful documents roughly 120 requests/minute per token; stay under it
+timeout_s: 30
+repository: https://github.com/shipofficial/printful-mcp
+registry_name: io.github.shipofficial/printful-mcp
+notice: "Unofficial demo server. Not affiliated with or endorsed by Printful."
+instructions: >-
+  Printful is a print-on-demand and fulfillment service: a catalog of blank products, per-store sync products (your designs on catalog variants),
+  and orders that Printful prints and ships. Catalog products and variants have numeric ids; sync products and variants are the store's own listings.
+  Orders are created as drafts first (printful_create_order never confirms); a draft is only charged and sent to production after printful_confirm_order.
+  If the token is an account-level token, pass x_pf_store_id (from printful_get_stores) on store-scoped tools; store-level tokens do not need it.
+  Use printful_estimate_order_costs and printful_calculate_shipping_rates before ordering. Lists use offset and limit (max 100).
+  Writes need PRINTFUL_ENABLE_WRITES=1; confirming or cancelling orders affects real money and production.
+# reusable compact request-body fragments (YAML anchors)
+_defs:
+  recipient: &recipient
+    type: object
+    description: Shipping address of the customer
+    required: [name, address1, city, country_code]
+    properties:
+      name: {type: string}
+      company: {type: string}
+      address1: {type: string}
+      address2: {type: string}
+      city: {type: string}
+      state_code: {type: string, description: "Required for US, CA, AU"}
+      country_code: {type: string, description: "ISO 3166 alpha-2, e.g. US"}
+      zip: {type: string}
+      phone: {type: string}
+      email: {type: string}
+  items: &items
+    type: array
+    description: "Order lines. Identify each by variant_id (catalog) or sync_variant_id / external_variant_id (store)."
+    items:
+      type: object
+      properties:
+        variant_id: {type: integer, description: Catalog variant id}
+        sync_variant_id: {type: integer, description: Store sync variant id}
+        external_variant_id: {type: string}
+        quantity: {type: integer}
+        retail_price: {type: string, description: Shown on the packing slip}
+        name: {type: string}
+        files:
+          type: array
+          description: Print files for catalog variants
+          items: {type: object, properties: {url: {type: string, format: uri}, type: {type: string, description: "Placement, e.g. default or back"}}, required: [url]}
+auth:
+  - {type: bearer, token_env: PRINTFUL_API_TOKEN}
+schema: {max_props: 14, max_enum: 15, desc_len: 110, body_depth: 2}
+response: {max_items: 50}
+hide_params: [X-PF-Force-Pagination]
+tools:
+  # ---------- store & catalog (read)
+  - operation: getStores
+    name: get_stores
+    description: List the stores connected to the account (id, name, type). Use these ids as x_pf_store_id on store-scoped tools.
+  - operation: getProducts
+    name: list_catalog_products
+    description: List Printful's blank catalog products (t-shirts, mugs, posters, ...), optionally by category id.
+    when_to_use: choosing a base product for a new design.
+  - operation: getProductById
+    name: get_catalog_product
+    description: Get one catalog product with all its variants (sizes, colors), prices, print areas and availability.
+  - operation: getVariantById
+    name: get_catalog_variant
+    description: Get one catalog variant by variant id (size and color) with price, stock status and its product.
+  - operation: getCategories
+    name: list_catalog_categories
+    description: List catalog categories (id, title, parent) to filter catalog products.
+  # ---------- store products (read)
+  - operation: getSyncProducts
+    name: list_sync_products
+    description: List the store's sync products (designs on catalog items), optionally by status or category.
+    hide_params: [category_id]
+  - operation: getSyncProductById
+    name: get_sync_product
+    description: Get one sync product with its sync variants, retail prices, SKUs and print files.
+  - operation: getWarehouseProducts
+    name: list_warehouse_products
+    description: List products stored in Printful warehouses, searchable by name, with stock quantities.
+    hide_params: [query]
+  - operation: getStatistics
+    name: get_statistics
+    description: Get store statistics (sales, costs, profit) for a date range. report_types lists which reports to return.
+  # ---------- orders (read)
+  - operation: getOrders
+    name: list_orders
+    description: List orders, optionally by status (draft, pending, inprocess, fulfilled, canceled, ...), with offset and limit.
+  - operation: getOrderById
+    name: get_order
+    description: Get one order by Printful id or by external id prefixed with @ (for example @my-order-123), with items, costs and shipments.
+  - operation: estimateOrderCosts
+    name: estimate_order_costs
+    description: Estimate item, shipping and tax costs for an order without creating it. Same input as printful_create_order.
+    annotations: {read_only: true, idempotent: true}
+    body_schema:
+      type: object
+      required: [recipient, items]
+      properties: {recipient: *recipient, items: *items, shipping: {type: string, description: "Shipping method id, e.g. STANDARD"}}
+  - operation: calculateShippingRates
+    name: calculate_shipping_rates
+    description: Get available shipping methods and prices for a recipient address and a list of items.
+    annotations: {read_only: true, idempotent: true}
+    body_schema:
+      type: object
+      required: [recipient, items]
+      properties: {recipient: *recipient, items: *items, currency: {type: string, description: "Currency code for the rates, e.g. USD"}}
+  - operation: getFile
+    name: get_file
+    description: Get one file from the Printful file library by id (status, preview URL, dimensions).
+  # ---------- writes (need PRINTFUL_ENABLE_WRITES=1)
+  - operation: addFile
+    name: add_file
+    description: Add a design file to the Printful file library from a public URL and get its file id for use in order items.
+    body_fields: [url, type, filename, visible]
+  - operation: createOrder
+    name: create_order
+    description: Create a DRAFT order (recipient, items, optional shipping method). It is not charged or produced until printful_confirm_order.
+    hide_params: [update_existing]
+    fixed_params: {confirm: false}
+    body_schema:
+      type: object
+      required: [recipient, items]
+      properties:
+        recipient: *recipient
+        items: *items
+        external_id: {type: string, description: "Your own order id; later usable as @id"}
+        shipping: {type: string, description: "Shipping method id from calculate_shipping_rates, default STANDARD"}
+        gift: {type: object, description: Optional gift message, properties: {subject: {type: string}, message: {type: string}}}
+        packing_slip: {type: object, description: Optional custom packing slip branding, additionalProperties: true}
+    when_to_use: the user asks to place an order; run estimate_order_costs first and confirm the total.
+  - operation: confirmOrderById
+    name: confirm_order
+    description: Confirm a draft order so Printful charges the account and sends it to production. Spends money.
+    when_to_use: only after the user approved the estimated costs of this exact draft.
+    annotations: {destructive: false, idempotent: false}
+  - operation: createSyncProduct
+    name: create_sync_product
+    description: Create a product in the store by placing design files on catalog variants (sync_product plus sync_variants).
+    body_required: [sync_product, sync_variants]
+  - operation: updateSyncVariant
+    name: update_sync_variant
+    description: Update one sync variant's retail price, sku or print files.
+    body_fields: [retail_price, sku, files, is_ignored, external_id]
+    annotations: {destructive: false, idempotent: true}
+  # ---------- destructive (need PRINTFUL_ENABLE_WRITES=1 and PRINTFUL_ENABLE_DESTRUCTIVE=1)
+  - operation: cancelOrderById
+    name: cancel_order
+    description: Cancel an order that is still draft or not yet in production.
+    annotations: {destructive: true, idempotent: true}
+  - operation: deleteSyncProduct
+    name: delete_sync_product
+    description: Permanently delete a sync product and all its sync variants from the store.

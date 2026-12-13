@@ -1,0 +1,119 @@
+# Flutterwave v3 curated MCP server (demo). 22 tools: 15 read, 5 write, 2 destructive.
+# Spec quirks handled by the generator: Express-style ":id" path params, empty-name header params, request bodies documented only by examples.
+name: flutterwave-mcp
+display_name: Flutterwave
+vendor: Flutterwave
+version: 0.1.0
+spec: https://developer.flutterwave.com/api/v3/openapi.json
+env_prefix: FLUTTERWAVE
+tool_prefix: flutterwave
+timeout_s: 30
+repository: https://github.com/shipofficial/flutterwave-mcp
+registry_name: io.github.shipofficial/flutterwave-mcp
+notice: "Unofficial demo server. Not affiliated with or endorsed by Flutterwave."
+instructions: >-
+  Flutterwave is an African payments platform (card, bank transfer, mobile money collections; payouts; wallets; settlements).
+  Use the v3 secret key (FLWSECK-...) as FLUTTERWAVE_SECRET_KEY. Test-mode keys hit the sandbox data automatically.
+  Amounts are in major currency units (500 means NGN 500, not kobo). Currencies are ISO codes such as NGN, KES, GHS, USD.
+  Transactions have a numeric id (use it with verify and events tools) and a merchant reference called tx_ref.
+  Payout, refund and plan tools move or commit money and need FLUTTERWAVE_ENABLE_WRITES=1; always confirm amount and recipient with the user.
+  List endpoints are page-numbered (page=1,2,...). Date filters use YYYY-MM-DD.
+auth:
+  - {type: bearer, token_env: FLUTTERWAVE_SECRET_KEY}
+schema: {max_props: 14, max_enum: 15, desc_len: 110, body_depth: 1}
+response: {max_items: 50}
+tools:
+  # ---------- collections (read)
+  - operation: GET /v3/transactions
+    name: list_transactions
+    description: List payments received, filtered by date range (from, to), merchant reference (tx_ref), currency or status.
+    when_to_use: reporting on collections or finding a payment by reference; use flutterwave_verify_transaction to confirm one payment.
+  - operation: GET /v3/transactions/:id/verify
+    name: verify_transaction
+    description: Verify a transaction by its numeric id and get its final status, amount, currency and customer. The source of truth before fulfilling an order.
+  - operation: GET /v3/transactions/verify_by_reference
+    name: verify_transaction_by_reference
+    description: Verify a transaction by your own reference (tx_ref) and get its final status, amount and currency.
+  - operation: GET /v3/transactions/:id/events
+    name: list_transaction_events
+    description: Show the timeline of events for one transaction (initiated, OTP, charged, failed) to explain why a payment failed.
+  - operation: GET /v3/refunds
+    name: list_refunds
+    description: List refunds with their status, amount and the transaction they belong to.
+  - operation: GET /v3/settlements
+    name: list_settlements
+    description: List settlements (payouts of collected funds to your bank), by date range or subaccount.
+  - operation: GET /v3/settlements/:id
+    name: get_settlement
+    description: Get one settlement with its gross amount, fees, net amount and the transactions it covers.
+  - operation: GET /v3/subscriptions
+    name: list_subscriptions
+    description: List card subscriptions (recurring charges), filterable by customer email, plan, status or due dates.
+  # ---------- payouts & wallet (read)
+  - operation: GET /v3/transfers
+    name: list_transfers
+    description: List payouts (transfers) filtered by status, reference or date range.
+  - operation: GET /v3/transfers/:id
+    name: get_transfer
+    description: Get one payout by id with its status, amount, fee, recipient and failure reason.
+  - operation: GET /v3/beneficiaries
+    name: list_beneficiaries
+    description: List saved payout beneficiaries (bank account, bank code, name).
+  - operation: GET /v3/balances
+    name: get_wallet_balances
+    description: Get available and ledger balances for every currency wallet.
+    when_to_use: the user asks how much money they have.
+  - operation: GET /v3/balances/:currency
+    name: get_wallet_balance
+    description: Get the available and ledger balance of one currency wallet (for example NGN or USD).
+  - operation: GET /v3/banks/:country
+    name: list_banks
+    description: List supported banks and their codes for a country (NG, GH, KE, UG, ZA, TZ). Codes are needed to create transfers.
+  - operation: POST /v3/accounts/resolve
+    name: resolve_bank_account
+    description: Look up the account holder name for a bank account number and bank code before sending money.
+    annotations: {read_only: true, idempotent: true}
+    body_required: [account_number, account_bank]
+    param_descriptions: {account_number: Bank account number to look up, account_bank: Bank code from flutterwave_list_banks}
+  # ---------- writes (need FLUTTERWAVE_ENABLE_WRITES=1)
+  - operation: POST /v3/transfers
+    name: create_transfer
+    description: Send a payout to a bank account. Moves real money from your wallet. Reference must be unique per transfer.
+    body_required: [account_bank, account_number, amount, currency]
+    param_descriptions:
+      account_bank: Bank code from flutterwave_list_banks
+      account_number: Recipient bank account number
+      amount: Amount in major currency units
+      currency: Payout currency ISO code (NGN, GHS, KES, USD...)
+      narration: Text shown on the recipient's statement
+      reference: Your unique reference for this transfer (idempotency key)
+      callback_url: Webhook URL notified when the transfer completes
+      debit_currency: Wallet currency to debit if different from currency
+    when_to_use: the user explicitly asks to pay someone; resolve the account name and confirm the amount first.
+  - operation: POST /v3/transfers/:id/retries
+    name: retry_transfer
+    description: Retry a failed payout by id. Only failed transfers can be retried.
+    no_body: true
+  - operation: POST /v3/beneficiaries
+    name: create_beneficiary
+    description: Save a bank account as a payout beneficiary for later transfers.
+    body_required: [account_number, account_bank, beneficiary_name]
+    param_descriptions: {account_number: Bank account number, account_bank: Bank code from flutterwave_list_banks, beneficiary_name: Account holder name}
+  - operation: POST /v3/transactions/:id/refund
+    name: create_refund
+    description: Refund a successful transaction fully (omit amount) or partially (amount in major units).
+    when_to_use: the user explicitly asks to refund a customer; verify the transaction first.
+    param_descriptions: {id: Numeric transaction id, amount: Amount to refund in major currency units; omit for a full refund}
+  - operation: POST /v3/payment-plans
+    name: create_payment_plan
+    description: Create a recurring payment plan (amount, name, interval such as monthly, duration in cycles) that customers can subscribe to.
+    body_required: [amount, name, interval]
+    param_descriptions: {amount: Amount charged each cycle in major units, name: Plan name, interval: "hourly, daily, weekly, monthly, quarterly, yearly", duration: Number of cycles; omit to run until cancelled}
+  # ---------- destructive (need FLUTTERWAVE_ENABLE_WRITES=1 and FLUTTERWAVE_ENABLE_DESTRUCTIVE=1)
+  - operation: PUT /v3/subscriptions/:id/cancel
+    name: cancel_subscription
+    description: Deactivate a customer subscription so no further recurring charges are made.
+    annotations: {destructive: true, idempotent: true}
+  - operation: DELETE /v3/beneficiaries/:id
+    name: delete_beneficiary
+    description: Permanently delete a saved payout beneficiary.

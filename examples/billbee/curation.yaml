@@ -1,0 +1,103 @@
+# Billbee gold-standard reference curation (mcpgen). 21 tools: 15 read, 4 write, 2 destructive.
+name: billbee-mcp
+display_name: Billbee
+vendor: Billbee GmbH
+version: 0.2.0
+spec: https://app.billbee.io/swagger/docs/v1
+env_prefix: BILLBEE
+tool_prefix: billbee
+rate_limit_rps: 2          # Billbee documents 2 requests/second per API key + user
+timeout_s: 30
+repository: https://github.com/shipofficial/billbee-mcp
+registry_name: io.github.shipofficial/billbee-mcp
+notice: "Unofficial reference server. Not affiliated with or endorsed by Billbee GmbH."
+instructions: >-
+  Billbee is a multichannel e-commerce back office (orders, products, stock, customers, shipments).
+  Ids are Billbee internal numeric ids unless a tool says otherwise. Use billbee_list_order_states to translate
+  numeric order states. List tools are paginated with page (1-based) and page_size (max 250).
+auth:
+  - {type: basic, username_env: BILLBEE_USERNAME, password_env: BILLBEE_API_PASSWORD}
+  - {type: apiKey, in: header, name: X-Billbee-Api-Key, env: BILLBEE_API_KEY}
+schema: {max_props: 20, max_enum: 25, desc_len: 140, body_depth: 2}
+response: {max_items: 50}
+tools:
+  # ---------- orders (read)
+  - operation: OrderApi_GetList
+    name: list_orders
+    description: List orders. Filter by order date range, modification date, shop, order state ids or tags.
+    when_to_use: browsing or reporting on orders; use billbee_get_order for one order's full detail.
+    defaults: {pageSize: 50}
+    hide_params: [minimumBillBeeOrderId, articleTitleSource]
+  - operation: OrderApi_Get
+    name: get_order
+    description: Get one order by its Billbee internal id, including items, buyer, addresses, payment and shipping info.
+    hide_params: [articleTitleSource]
+  - operation: OrderApi_GetByExtRef
+    name: find_order_by_external_ref
+    description: Find one order by its external order number (the marketplace or shop order number a customer sees).
+  - operation: OrderApi_GetInvoiceList
+    name: list_invoices
+    description: List invoices with optional invoice-date, pay-date, shop, state and tag filters.
+  - operation: Search_Search
+    name: search
+    description: Full-text search across products, customers and orders. Type is a list of entity types (product, order, customer).
+    when_to_use: the user gives a name, email, SKU or order number and you need the matching Billbee id.
+    annotations: {read_only: true, idempotent: true}
+  # ---------- products & stock (read)
+  - operation: Article_GetList
+    name: list_products
+    description: List products (articles) with pagination; optionally only those created after a date.
+    hide_params: [minimumBillBeeArticleId, maximumBillBeeArticleId]
+  - operation: Article_GetArticle
+    name: get_product
+    description: Get one product by Billbee id, SKU or EAN (set lookup_by accordingly), including stock and prices.
+  # ---------- customers (read)
+  - operation: Customer_GetAll
+    name: list_customers
+    description: List customers (name, email, number, addresses summary) page by page.
+  - operation: Customer_GetOne
+    name: get_customer
+    description: Get one customer by Billbee customer id, including contact details and metadata.
+  - operation: Customer_GetCustomerOrders
+    name: list_customer_orders
+    description: List the orders placed by one customer (by Billbee customer id), paginated.
+  # ---------- shipping (read)
+  - operation: Shipment_GetList
+    name: list_shipments
+    description: List shipments, filtered by creation date range, order id or shipping provider.
+  - operation: Shipment_GetShippingproviders
+    name: list_shipping_providers
+    description: List the shipping providers and their products configured in this Billbee account.
+  # ---------- reference & events (read)
+  - operation: EnumApi_GetOrderStates
+    name: list_order_states
+    description: List all order states (numeric id to name). Use to interpret or filter order state ids.
+  - operation: EventApi_GetList
+    name: list_events
+    description: List account events (order state changes, imports, etc.), optionally filtered by date, type or order.
+  - operation: WebHookManagement_Get
+    name: list_webhooks
+    description: List the webhooks registered for this Billbee account.
+  # ---------- writes (need BILLBEE_ENABLE_WRITES=1)
+  - operation: OrderApi_UpdateState
+    name: update_order_state
+    description: Change the main state of one order (for example to shipped or paid). Get valid ids from billbee_list_order_states.
+    annotations: {destructive: false, idempotent: true}
+  - operation: OrderApi_TagsCreate
+    name: add_order_tags
+    description: Attach one or more tags to an order without removing existing tags.
+  - operation: OrderApi_AddShipment
+    name: add_order_shipment
+    description: Record a shipment (tracking number, provider, carrier) on an existing order.
+  - operation: WebHookManagement_Post
+    name: create_webhook
+    description: Register a webhook URL that Billbee calls on account events. Use billbee_list_webhooks first to avoid duplicates.
+    drop_body_fields: [Id, Properties]
+  # ---------- destructive (need BILLBEE_ENABLE_WRITES=1 and BILLBEE_ENABLE_DESTRUCTIVE=1)
+  - operation: Article_UpdateStock
+    name: update_product_stock
+    description: Set or adjust the stock quantity of one product (by SKU or Billbee id) in a stock location. Overwrites the current quantity.
+    annotations: {destructive: true, idempotent: false}
+  - operation: WebHookManagement_Delete
+    name: delete_webhook
+    description: Permanently delete one webhook registration by id.

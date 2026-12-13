@@ -1,0 +1,110 @@
+# Column curated MCP server (demo). 22 tools: 15 read, 5 write, 2 destructive.
+name: column-mcp
+display_name: Column
+vendor: Column
+version: 0.1.0
+spec: https://docs.column.com/openapi.yaml
+env_prefix: COLUMN
+tool_prefix: column
+timeout_s: 30
+repository: https://github.com/shipofficial/column-mcp
+registry_name: io.github.shipofficial/column-mcp
+notice: "Unofficial demo server. Not affiliated with or endorsed by Column."
+instructions: >-
+  Column is a nationally chartered bank with a developer API (bank accounts, account numbers, counterparties, ACH, wire and book transfers).
+  Amounts are integers in the smallest currency unit (cents for USD). Ids are opaque prefixed strings.
+  List tools are cursor-paginated: pass the last id of a page as starting_after (or the first as ending_before) and set limit.
+  Auth is HTTP Basic with an empty username and your API key as the password (set COLUMN_API_KEY).
+  Transfer-creating tools need COLUMN_ENABLE_WRITES=1 and move real money in production: confirm amount, direction and counterparty with the user first.
+auth:
+  - {type: basic, username_const: "", password_env: COLUMN_API_KEY}
+schema: {max_props: 14, max_enum: 20, desc_len: 110, body_depth: 1, max_params: 12}
+response: {max_items: 50}
+hide_params: [created.gt, created.lt, balance.gt, balance.lt, effective_at_gt, effective_at_lt, amount_gt, amount_lt, created_at_gt, created_at_lt, sort, sort_order, sort_by, deduplicate]
+tools:
+  # ---------- accounts (read)
+  - operation: BankAccount_ListBankAccounts
+    name: list_bank_accounts
+    description: List bank accounts with balances, filtered by entity, status, type, currency or balance range.
+    when_to_use: finding an account id or summing balances; use column_list_bank_account_activities for one account's ledger.
+  - operation: BankAccount_GetBankAccount
+    name: get_bank_account
+    description: Get one bank account by id, including available, pending and locked balances and its default account number.
+  - operation: BankAccount_ListBankAccountActivities
+    name: list_bank_account_activities
+    description: List ledger activity (credits, debits, holds) on one bank account within an effective-date window.
+    when_to_use: reconciling an account or explaining how a balance changed.
+  - operation: AccountNumber_ListAccountNumbers
+    name: list_account_numbers
+    description: List the account numbers (routing and account number pairs) attached to one bank account.
+  # ---------- counterparties & institutions (read)
+  - operation: Counterparty_ListCounterparties
+    name: list_counterparties
+    description: List counterparties (external accounts you send money to or receive from), searchable by name, routing or account number.
+  - operation: Counterparty_GetCounterparty
+    name: get_counterparty
+    description: Get one counterparty by id, including routing number, masked account number and wire details.
+  - operation: FinancialInstitution_GetFinancialInstitution
+    name: get_institution
+    description: Look up a US bank by ABA routing number (name, address, supported payment rails).
+  # ---------- transfers (read)
+  - operation: Transfer_SearchTransfers
+    name: search_transfers
+    description: Search transfers across every rail (ACH, wire, book, check, realtime) by account, counterparty, status, amount or date.
+    when_to_use: the user asks about a payment but not which rail it used.
+    max_params: 14
+  - operation: TransferACH_ListTransfers
+    name: list_ach_transfers
+    description: List ACH transfers, filtered by bank account, counterparty, status, direction (is_incoming) or type (CREDIT or DEBIT).
+  - operation: TransferACH_GetTransfer
+    name: get_ach_transfer
+    description: Get one ACH transfer by id with its status, amounts, return info and effective date.
+  - operation: TransferWire_ListWireTransfers
+    name: list_wire_transfers
+    description: List wire transfers filtered by bank account, counterparty, status or direction.
+  - operation: TransferWire_GetWireTransfer
+    name: get_wire_transfer
+    description: Get one wire transfer by id with status, amount, reference numbers and counterparty.
+  # ---------- identity & events (read)
+  - operation: IdentityEntity_GetEntities
+    name: list_entities
+    description: List legal entities (persons and businesses) with their verification status; search by name.
+  - operation: IdentityEntity_GetEntity
+    name: get_entity
+    description: Get one entity by id including verification status and associated details.
+  - operation: Event_ListEvents
+    name: list_events
+    description: List API events (transfer created, settled, returned and so on), filterable by type or related object ids.
+  # ---------- writes (need COLUMN_ENABLE_WRITES=1)
+  - operation: Counterparty_CreateCounterparty
+    name: create_counterparty
+    description: Save an external bank account (routing and account number) as a counterparty for later transfers.
+    body_fields: [routing_number, account_number, description, account_type, legal_type, name, email]
+    when_to_use: before a first ACH or wire to a new payee; search counterparties first to avoid duplicates.
+  - operation: BankAccount_CreateBankAccount
+    name: create_bank_account
+    description: Open a new bank account for an entity (checking-style account with its own balance).
+    body_fields: [entity_id, description, is_overdraftable]
+  - operation: POST /bank-accounts/{bank_account_id}/account-numbers
+    name: create_account_number
+    description: Create an additional account number on a bank account, for example to give one customer a dedicated number.
+    body_fields: [description]
+  - operation: TransferBook_CreateBookTransfer
+    name: create_book_transfer
+    description: Move money instantly between two Column bank accounts (sender and receiver). Amount in cents.
+    body_fields: [amount, currency_code, sender_bank_account_id, receiver_bank_account_id, description, hold]
+    body_required: [sender_bank_account_id, receiver_bank_account_id]
+  - operation: TransferACH_CreateTransfer
+    name: create_ach_transfer
+    description: Originate an ACH credit (push) or debit (pull) between a bank account and a counterparty. Moves real money.
+    body_fields: [bank_account_id, counterparty_id, amount, currency_code, type, entry_class_code, description, same_day, effective_date, company_name, hold]
+    body_required: [bank_account_id, counterparty_id, amount]
+    when_to_use: the user explicitly asks to send or pull an ACH payment; confirm amount, type and counterparty first.
+  # ---------- destructive (need COLUMN_ENABLE_WRITES=1 and COLUMN_ENABLE_DESTRUCTIVE=1)
+  - operation: POST /transfers/ach/{ach_transfer_id}/cancel
+    name: cancel_ach_transfer
+    description: Cancel an ACH transfer that has not yet been sent to the network. Fails once submitted.
+    annotations: {destructive: true, idempotent: true}
+  - operation: Counterparty_DeleteCounterparty
+    name: delete_counterparty
+    description: Permanently delete a counterparty. Existing transfers stay in history but new transfers to it are impossible.

@@ -1,0 +1,107 @@
+# Increase curated MCP server (demo). 22 tools: 15 read, 5 write, 2 destructive.
+name: increase-mcp
+display_name: Increase
+vendor: Increase
+version: 0.1.0
+spec: https://increase.com/openapi.json
+env_prefix: INCREASE
+tool_prefix: increase
+timeout_s: 30
+repository: https://github.com/shipofficial/increase-mcp
+registry_name: io.github.shipofficial/increase-mcp
+notice: "Unofficial demo server. Not affiliated with or endorsed by Increase."
+instructions: >-
+  Increase is a banking API (accounts, account numbers, ACH, wire, check and book transfers, transactions).
+  Amounts are integers in the smallest currency unit (cents for USD). Ids look like account_xxx and are opaque strings.
+  List tools are cursor-paginated: pass the next_cursor from the previous response as cursor, and limit (max 100).
+  Money-moving tools (increase_create_*_transfer) need INCREASE_ENABLE_WRITES=1; always confirm amount, source and destination with the user first.
+  Use sandbox credentials and INCREASE_BASE_URL=https://sandbox.increase.com while testing.
+auth:
+  - {type: bearer, token_env: INCREASE_API_KEY}
+schema: {max_props: 14, max_enum: 20, desc_len: 110, body_depth: 1}
+response: {max_items: 50}
+hide_params: [idempotency_key, order_by.direction, order_by.field, created_at.on_or_after, created_at.on_or_before]
+tools:
+  # ---------- accounts & balances (read)
+  - operation: list_accounts
+    name: list_accounts
+    description: List bank accounts, optionally filtered by entity, program or status (open or closed).
+    when_to_use: finding an account id or reviewing all accounts; use increase_get_account_balance for the live balance.
+  - operation: retrieve_an_account
+    name: get_account
+    description: Get one bank account by id (name, status, currency, entity, interest settings).
+  - operation: retrieve_an_account_balance
+    name: get_account_balance
+    description: Get the current and available balance of one account in cents, optionally as of a past time.
+    when_to_use: the user asks how much money is in an account.
+  - operation: list_account_numbers
+    name: list_account_numbers
+    description: List account and routing number pairs, optionally for one account or status.
+  - operation: list_external_accounts
+    name: list_external_accounts
+    description: List saved external (counterparty) bank accounts used as transfer destinations, optionally by routing number or status.
+  - operation: list_entities
+    name: list_entities
+    description: List legal entities (people and companies) that own accounts, filtered by status or validation status.
+  # ---------- ledger (read)
+  - operation: list_transactions
+    name: list_transactions
+    description: List posted transactions, newest first. Filter by account, date range or category (e.g. ach_transfer_intention, card_settlement).
+    when_to_use: reconciling or reporting; use increase_list_pending_transactions for holds not yet posted.
+  - operation: retrieve_a_transaction
+    name: get_transaction
+    description: Get one posted transaction with its amount, description, category and source object.
+  - operation: list_pending_transactions
+    name: list_pending_transactions
+    description: List pending transactions (holds that reduce available balance but have not posted), optionally by account or status.
+  - operation: list_declined_transactions
+    name: list_declined_transactions
+    description: List declined transactions (failed card authorizations, rejected ACH debits) with the decline reason.
+  # ---------- transfers (read)
+  - operation: list_ach_transfers
+    name: list_ach_transfers
+    description: List outbound ACH transfers filtered by account, external account, status or creation time.
+  - operation: retrieve_an_ach_transfer
+    name: get_ach_transfer
+    description: Get one outbound ACH transfer with its status, amount, destination and settlement/return details.
+  - operation: list_wire_transfers
+    name: list_wire_transfers
+    description: List outbound domestic wire transfers filtered by account, external account, status or creation time.
+  - operation: list_account_transfers
+    name: list_account_transfers
+    description: List internal transfers between Increase accounts (book transfers), filtered by account or status.
+  - operation: list_events
+    name: list_events
+    description: List API events (such as a transfer being created or settled), filterable by category or related object id.
+  # ---------- writes (need INCREASE_ENABLE_WRITES=1)
+  - operation: create_an_account
+    name: create_account
+    description: Open a new bank account for an entity. Provide a name and the owning entity_id.
+    body_fields: [name, entity_id, program_id]
+    when_to_use: the user explicitly asks to open an account; check list_accounts first to avoid duplicates.
+  - operation: create_an_account_number
+    name: create_account_number
+    description: Create a new account and routing number pair on an account, for example to give a payer a dedicated number.
+    body_fields: [account_id, name]
+  - operation: create_an_external_account
+    name: create_external_account
+    description: Save an external bank account (routing and account number) as a reusable transfer destination.
+    body_fields: [routing_number, account_number, description, account_holder, funding]
+  - operation: create_an_account_transfer
+    name: create_account_transfer
+    description: Move money between two Increase accounts instantly. Amount is in cents. Set require_approval true to hold for review.
+    body_fields: [account_id, destination_account_id, amount, description, require_approval]
+  - operation: create_an_ach_transfer
+    name: create_ach_transfer
+    description: Send an outbound ACH transfer (credit if amount is positive, debit if negative) to an external account or routing and account number. Moves real money.
+    body_fields: [account_id, amount, individual_name, company_name, external_account_id, routing_number, account_number, funding, standard_entry_class_code, preferred_effective_date, require_approval]
+    when_to_use: the user explicitly asks to send an ACH payment; confirm amount, direction and destination first, and prefer require_approval true.
+  # ---------- destructive (need INCREASE_ENABLE_WRITES=1 and INCREASE_ENABLE_DESTRUCTIVE=1)
+  - operation: cancel_a_pending_ach_transfer
+    name: cancel_ach_transfer
+    description: Cancel an ACH transfer that is still pending approval or not yet submitted to the network. Fails once submitted.
+    annotations: {destructive: true, idempotent: true}
+  - operation: close_an_account
+    name: close_account
+    description: Permanently close a bank account. The balance must be zero and the closure cannot be undone.
+    annotations: {destructive: true, idempotent: false}

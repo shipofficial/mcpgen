@@ -1,0 +1,159 @@
+# sevDesk curated MCP server (demo). 22 tools: 15 read, 5 write, 2 destructive.
+name: sevdesk-mcp
+display_name: sevDesk
+vendor: sevDesk GmbH
+version: 0.1.0
+spec: https://api.sevdesk.de/openapi.yaml
+env_prefix: SEVDESK
+tool_prefix: sevdesk
+timeout_s: 30
+repository: https://github.com/shipofficial/sevdesk-mcp
+registry_name: io.github.shipofficial/sevdesk-mcp
+notice: "Unofficial demo server. Not affiliated with or endorsed by sevDesk GmbH."
+instructions: >-
+  sevDesk is German online accounting software (contacts, invoices, orders, credit notes, vouchers/receipts, bank accounts and transactions, products).
+  Ids are integers. Dates are dd.mm.yyyy or ISO timestamps; startDate/endDate filters take timestamps.
+  Invoice status codes: 50 deactivated recurring, 100 draft, 200 open or due, 750 partially paid, 1000 paid. Invoice types: RE regular, WKR recurring, SR cancellation, MA reminder, TR partial, AR advance, ER final.
+  Voucher means a bookkeeping receipt (incoming or outgoing). Contact category ids come from the sevDesk account (use sevdesk_get_contact on an existing contact to see them).
+  Writes need SEVDESK_ENABLE_WRITES=1. Invoices created with status 200 count as sent and cannot be freely edited, so confirm with the user first.
+auth:
+  - {type: apiKey, in: header, name: Authorization, env: SEVDESK_API_TOKEN}
+schema: {max_props: 14, max_enum: 15, desc_len: 110, body_depth: 1}
+response: {max_items: 50}
+tools:
+  # ---------- contacts (read)
+  - operation: getContacts
+    name: list_contacts
+    description: List customers and suppliers. Filter by customer number; depth 1 also returns contact persons of organizations.
+    when_to_use: finding a contact id from a customer number; use sevdesk_get_contact for one contact's full record.
+  - operation: getContactById
+    name: get_contact
+    description: Get one contact by id with name, category, addresses, customer number and payment defaults.
+  - operation: getNextCustomerNumber
+    name: get_next_customer_number
+    description: Get the next free customer number for creating a new contact.
+  # ---------- sales documents (read)
+  - operation: getInvoices
+    name: list_invoices
+    description: List invoices filtered by status, invoice number, date range or contact id.
+    when_to_use: finding unpaid invoices (status 200), invoices of one customer, or an invoice by its number.
+    fixed_params: {"contact[objectName]": Contact}
+  - operation: getInvoiceById
+    name: get_invoice
+    description: Get one invoice by id with totals, status, dates, tax rule and contact.
+  - operation: getInvoicePositionsById
+    name: list_invoice_positions
+    description: List the line items (positions) of one invoice with quantity, price, tax rate and name.
+    hide_params: [embed]
+  - operation: getOrders
+    name: list_orders
+    description: List orders and offers filtered by status, order number, date range or contact id.
+    fixed_params: {"contact[objectName]": Contact}
+  - operation: getCreditNotes
+    name: list_credit_notes
+    description: List credit notes filtered by status, number, date range or contact id.
+    fixed_params: {"contact[objectName]": Contact}
+  # ---------- bookkeeping (read)
+  - operation: getVouchers
+    name: list_vouchers
+    description: List bookkeeping vouchers (receipts), filtered by status, credit/debit, text, date range or contact id.
+    when_to_use: reviewing expenses or incoming invoices.
+    fixed_params: {"contact[objectName]": Contact}
+  - operation: getVoucherById
+    name: get_voucher
+    description: Get one bookkeeping voucher (receipt) by id with amounts, tax and supplier.
+  - operation: getCheckAccounts
+    name: list_bank_accounts
+    description: List bank and cash accounts (check accounts) connected to sevDesk, with balances.
+  - operation: getTransactions
+    name: list_bank_transactions
+    description: List bank transactions filtered by bank account, booked status, date range, payee or credit/debit.
+    when_to_use: matching payments to invoices; unbooked transactions need attention.
+    fixed_params: {"checkAccount[objectName]": CheckAccount}
+  - operation: getBalanceAtDate
+    name: get_bank_account_balance
+    description: Get the balance of one bank account on a given date.
+  # ---------- products (read)
+  - operation: getParts
+    name: list_products
+    description: List products and services (parts), searchable by part number or name.
+  - operation: partGetStock
+    name: get_product_stock
+    description: Get the current stock quantity of one product by id.
+  # ---------- writes (need SEVDESK_ENABLE_WRITES=1)
+  - operation: createContact
+    name: create_contact
+    description: Create a customer or supplier. Organizations use name; people use surename and familyname. Category id 3 is customer, 2 supplier.
+    body_fields: [name, surename, familyname, category, customerNumber, description, vatNumber, taxNumber, defaultTimeToPay, status]
+    when_to_use: the contact does not exist yet; search list_contacts first.
+  - operation: createPart
+    name: create_product
+    description: Create a product or service with name, part number, unit, tax rate and net or gross price.
+    body_fields: [name, partNumber, text, stock, stockEnabled, unity, priceNet, priceGross, pricePurchase, taxRate, status]
+  - operation: createInvoiceByFactory
+    name: create_invoice
+    description: Create an invoice with line items for a contact. Creates a draft (status 100) or an open invoice (status 200). Use mapAll true.
+    body_required: [invoice, invoicePosSave]
+    body_schema:
+      type: object
+      required: [invoice, invoicePosSave]
+      properties:
+        invoice:
+          type: object
+          description: "Invoice header. Nested references are {id, objectName}: contact objectName Contact, contactPerson SevUser, addressCountry StaticCountry."
+          required: [invoiceDate, contact, discount, status, addressCountry, contactPerson, taxRate, taxText, invoiceType, currency, mapAll]
+          properties:
+            invoiceDate: {type: string, description: "dd.mm.yyyy or timestamp"}
+            contact: {type: object, required: [id, objectName], properties: {id: {type: integer}, objectName: {type: string, enum: [Contact]}}}
+            contactPerson: {type: object, description: The sevDesk user issuing the invoice., required: [id, objectName], properties: {id: {type: integer}, objectName: {type: string, enum: [SevUser]}}}
+            addressCountry: {type: object, required: [id, objectName], properties: {id: {type: integer, description: sevDesk country id}, objectName: {type: string, enum: [StaticCountry]}}}
+            status: {type: string, enum: ["100", "200"], description: "100 draft, 200 open (sent to the customer)"}
+            invoiceType: {type: string, enum: [RE, WKR, SR, MA, TR, AR, ER], description: RE is a regular invoice}
+            currency: {type: string, description: ISO 4217 code such as EUR}
+            discount: {type: integer, description: Percent, 0 for none}
+            taxRate: {type: number, description: Deprecated, send 0; per-position taxRate is used}
+            taxText: {type: string, description: "e.g. Umsatzsteuer 19%"}
+            taxRule: {type: object, description: VAT rule from sevDesk Update 2.0 (id is a code from the sevDesk tax-rules list)., required: [id, objectName], properties: {id: {type: string}, objectName: {type: string, enum: [TaxRule]}}}
+            address: {type: string, description: Full recipient address with line breaks}
+            header: {type: string}
+            headText: {type: string}
+            footText: {type: string}
+            timeToPay: {type: integer, description: Payment term in days}
+            deliveryDate: {type: string, description: dd.mm.yyyy or timestamp}
+            mapAll: {type: boolean, description: Always true}
+        invoicePosSave:
+          type: array
+          description: Invoice line items.
+          items:
+            type: object
+            required: [quantity, taxRate, unity, objectName, mapAll]
+            properties:
+              objectName: {type: string, enum: [InvoicePos]}
+              mapAll: {type: boolean, description: Always true}
+              name: {type: string}
+              text: {type: string}
+              quantity: {type: number}
+              price: {type: number, description: "Net or gross per account setting"}
+              taxRate: {type: number, description: "Percent, e.g. 19"}
+              discount: {type: number}
+              unity: {type: object, description: Unit of measure, required: [id, objectName], properties: {id: {type: integer}, objectName: {type: string, enum: [Unity]}}}
+              part: {type: object, description: Optional product from inventory, required: [id, objectName], properties: {id: {type: integer}, objectName: {type: string, enum: [Part]}}}
+  - operation: sendInvoiceViaEMail
+    name: send_invoice_email
+    description: Email an invoice PDF to a recipient (also marks a draft as sent). Real email is sent to the customer.
+    when_to_use: only after the user approved recipient, subject and text.
+    body_fields: [toEmail, subject, text, copy, ccEmail, bccEmail]
+  - operation: createInvoiceReminder
+    name: create_invoice_reminder
+    description: Create a dunning reminder (Mahnung) for an overdue invoice and raise its dunning level.
+    fixed_params: {"invoice[objectName]": Invoice}
+    body_fields: []
+    no_body: true
+  # ---------- destructive (need SEVDESK_ENABLE_WRITES=1 and SEVDESK_ENABLE_DESTRUCTIVE=1)
+  - operation: cancelInvoice
+    name: cancel_invoice
+    description: Cancel an open invoice by issuing a cancellation invoice (Stornorechnung). Cannot be undone.
+    annotations: {destructive: true, idempotent: false}
+  - operation: deleteContact
+    name: delete_contact
+    description: Permanently delete a contact. Fails if documents reference it.
