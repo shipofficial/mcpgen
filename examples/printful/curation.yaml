@@ -9,7 +9,7 @@ tool_prefix: printful
 rate_limit_rps: 2        # Printful documents roughly 120 requests/minute per token; stay under it
 timeout_s: 30
 repository: https://github.com/shipofficial/printful-mcp
-registry_name: io.github.shipofficial/printful-mcp
+registry_name: dev.shipofficial/printful
 notice: "Unofficial demo server. Not affiliated with or endorsed by Printful."
 instructions: >-
   Printful is a print-on-demand and fulfillment service: a catalog of blank products, per-store sync products (your designs on catalog variants),

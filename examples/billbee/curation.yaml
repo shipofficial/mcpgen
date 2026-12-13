@@ -9,7 +9,7 @@ tool_prefix: billbee
 rate_limit_rps: 2          # Billbee documents 2 requests/second per API key + user
 timeout_s: 30
 repository: https://github.com/shipofficial/billbee-mcp
-registry_name: io.github.shipofficial/billbee-mcp
+registry_name: dev.shipofficial/billbee
 notice: "Unofficial reference server. Not affiliated with or endorsed by Billbee GmbH."
 instructions: >-
   Billbee is a multichannel e-commerce back office (orders, products, stock, customers, shipments).

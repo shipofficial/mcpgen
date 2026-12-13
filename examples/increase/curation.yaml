@@ -8,7 +8,7 @@ env_prefix: INCREASE
 tool_prefix: increase
 timeout_s: 30
 repository: https://github.com/shipofficial/increase-mcp
-registry_name: io.github.shipofficial/increase-mcp
+registry_name: dev.shipofficial/increase
 notice: "Unofficial demo server. Not affiliated with or endorsed by Increase."
 instructions: >-
   Increase is a banking API (accounts, account numbers, ACH, wire, check and book transfers, transactions).

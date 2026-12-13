@@ -8,7 +8,7 @@ env_prefix: COLUMN
 tool_prefix: column
 timeout_s: 30
 repository: https://github.com/shipofficial/column-mcp
-registry_name: io.github.shipofficial/column-mcp
+registry_name: dev.shipofficial/column
 notice: "Unofficial demo server. Not affiliated with or endorsed by Column."
 instructions: >-
   Column is a nationally chartered bank with a developer API (bank accounts, account numbers, counterparties, ACH, wire and book transfers).

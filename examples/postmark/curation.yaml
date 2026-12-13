@@ -1,0 +1,59 @@
+# Postmark curated MCP server. Spec: Postmark's own Server API description, linked from postmarkapp.com as
+# <link rel="service-desc" href="/swagger/server.yml">. 20 tools: 13 read, 6 write, 1 destructive.
+name: postmark-mcp
+display_name: Postmark
+vendor: Postmark
+version: 0.1.0
+spec: https://postmarkapp.com/swagger/server.yml
+env_prefix: POSTMARK
+tool_prefix: postmark
+rate_limit_rps: 5
+timeout_s: 30
+repository: https://github.com/shipofficial/postmark-mcp
+registry_name: dev.shipofficial/postmark
+notice: "Unofficial server. Not affiliated with or endorsed by Postmark (ActiveCampaign)."
+hide_params: [X-Postmark-Server-Token]
+auth:
+  - {type: apiKey, in: header, name: X-Postmark-Server-Token, env: POSTMARK_SERVER_TOKEN}
+instructions: >-
+  Postmark sends transactional and broadcast email. Every call is scoped to one Postmark server by its Server API token.
+  Use postmark_search_outbound_messages / postmark_get_outbound_message_details to answer "did my email arrive?", postmark_list_bounces and
+  postmark_get_delivery_stats for deliverability, and the stats tools for open/click/spam numbers. Searches use count (max 500) and offset.
+  Sending tools are write tools (need writes enabled). The token POSTMARK_API_TEST validates sends without delivering them.
+tools:
+  - {operation: searchOutboundMessages, name: postmark_search_outbound_messages, defaults: {count: 50, offset: 0}, when_to_use: "find sent emails by recipient, tag, status or date"}
+  - {operation: getOutboundMessageDetails, name: postmark_get_outbound_message_details, when_to_use: "check delivery events of one sent message"}
+  - {operation: searchInboundMessages, name: postmark_search_inbound_messages, defaults: {count: 50, offset: 0}}
+  - {operation: getInboundMessageDetails, name: postmark_get_inbound_message_details}
+  - {operation: getBounces, name: postmark_list_bounces, defaults: {count: 50, offset: 0}}
+  - {operation: getSingleBounce, name: postmark_get_bounce}
+  - {operation: getDeliveryStats, name: postmark_get_delivery_stats}
+  - {operation: listTemplates, name: postmark_list_templates, defaults: {Count: 50, Offset: 0}}
+  - {operation: getSingleTemplate, name: postmark_get_template}
+  - {operation: getOutboundOverviewStatistics, name: postmark_get_outbound_stats}
+  - {operation: searchOpensForOutboundMessages, name: postmark_search_opens, defaults: {count: 50, offset: 0}}
+  - {operation: searchClicksForOutboundMessages, name: postmark_search_clicks, defaults: {count: 50, offset: 0}}
+  - {operation: getCurrentServerConfiguration, name: postmark_get_server}
+  - {operation: sendEmail, name: postmark_send_email, body_required: [From, To], when_to_use: "send one transactional email (From must be a confirmed sender signature)"}
+  - operation: sendEmailWithTemplate
+    name: postmark_send_email_with_template
+    body_schema:
+      type: object
+      required: [From, To, TemplateModel]
+      properties:
+        TemplateId: {type: integer, description: "Template id (give TemplateId or TemplateAlias)"}
+        TemplateAlias: {type: string, description: "Template alias (give TemplateId or TemplateAlias)"}
+        TemplateModel: {type: object, additionalProperties: true, description: "Values for the template's variables"}
+        From: {type: string, description: "Sender address with a confirmed sender signature"}
+        To: {type: string, description: "Recipient(s), comma-separated, max 50"}
+        Cc: {type: string}
+        Bcc: {type: string}
+        Tag: {type: string}
+        ReplyTo: {type: string}
+        TrackOpens: {type: boolean}
+        MessageStream: {type: string, description: "Message stream id, default outbound"}
+  - {operation: sendEmailBatch, name: postmark_send_email_batch}
+  - {operation: "POST /templates", name: postmark_create_template}
+  - {operation: updateTemplate, name: postmark_update_template, annotations: {destructive: false}}
+  - {operation: activateBounce, name: postmark_activate_bounce, annotations: {destructive: false}}
+  - {operation: deleteTemplate, name: postmark_delete_template}

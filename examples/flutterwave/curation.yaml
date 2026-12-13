@@ -9,7 +9,7 @@ env_prefix: FLUTTERWAVE
 tool_prefix: flutterwave
 timeout_s: 30
 repository: https://github.com/shipofficial/flutterwave-mcp
-registry_name: io.github.shipofficial/flutterwave-mcp
+registry_name: dev.shipofficial/flutterwave
 notice: "Unofficial demo server. Not affiliated with or endorsed by Flutterwave."
 instructions: >-
   Flutterwave is an African payments platform (card, bank transfer, mobile money collections; payouts; wallets; settlements).

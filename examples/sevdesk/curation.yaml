@@ -8,7 +8,7 @@ env_prefix: SEVDESK
 tool_prefix: sevdesk
 timeout_s: 30
 repository: https://github.com/shipofficial/sevdesk-mcp
-registry_name: io.github.shipofficial/sevdesk-mcp
+registry_name: dev.shipofficial/sevdesk
 notice: "Unofficial demo server. Not affiliated with or endorsed by sevDesk GmbH."
 instructions: >-
   sevDesk is German online accounting software (contacts, invoices, orders, credit notes, vouchers/receipts, bank accounts and transactions, products).

@@ -12,7 +12,7 @@ for ex in sorted((ROOT / "examples").iterdir()):
     out = Path(tempfile.mkdtemp()) / name
     subprocess.run(["mcpgen", "generate", "--spec", str(spec), "--curation", str(cur), "--out", str(out)], check=True, cwd=ROOT)
     sj = json.loads((out / "server.json").read_text())
-    assert sj["name"] == f"io.github.shipofficial/{name}", sj["name"]
+    assert sj["name"] == "dev.shipofficial/" + name.removesuffix("-mcp"), sj["name"]
     rep = out.parent / "reports"
     rc = subprocess.run([sys.executable, str(ROOT / "harness/run.py"), "--server-dir", str(out), "--spec", str(spec), "--out", str(rep)]).returncode
     c = json.loads((rep / "scorecard.json").read_text())
