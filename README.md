@@ -21,7 +21,7 @@ pip install "mcpgen @ git+https://github.com/shipofficial/mcpgen"
 mcpgen generate --spec examples/printful/spec/openapi.json --curation examples/printful/curation.yaml --out /tmp/printful-mcp
 PYTHONPATH=. python harness/run.py --server-dir /tmp/printful-mcp --spec examples/printful/spec/openapi.json --out /tmp/printful-reports
 ```
-`examples/` holds the curation files and pinned spec snapshots for the ShipOfficial demo servers: [billbee-mcp](https://github.com/shipofficial/billbee-mcp), [increase-mcp](https://github.com/shipofficial/increase-mcp), [column-mcp](https://github.com/shipofficial/column-mcp), [together-mcp](https://github.com/shipofficial/together-mcp), [sevdesk-mcp](https://github.com/shipofficial/sevdesk-mcp), [flutterwave-mcp](https://github.com/shipofficial/flutterwave-mcp), [printful-mcp](https://github.com/shipofficial/printful-mcp), [postmark-mcp](https://github.com/shipofficial/postmark-mcp).
+`examples/` holds the curation files and pinned spec snapshots for the ShipOfficial demo servers: [billbee-mcp](https://github.com/shipofficial/billbee-mcp), [increase-mcp](https://github.com/shipofficial/increase-mcp), [column-mcp](https://github.com/shipofficial/column-mcp), [together-mcp](https://github.com/shipofficial/together-mcp), [sevdesk-mcp](https://github.com/shipofficial/sevdesk-mcp), [flutterwave-mcp](https://github.com/shipofficial/flutterwave-mcp), [printful-mcp](https://github.com/shipofficial/printful-mcp).
 
 ## Safety model
 Generated servers are read-only by default. `<PREFIX>_ENABLE_WRITES=1` exposes write tools; destructive tools additionally need
