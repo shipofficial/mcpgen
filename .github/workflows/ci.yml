@@ -26,6 +26,6 @@ jobs:
           pip install -e . "mcp>=2.3,<3" uvicorn starlette anyio pytest pyyaml
       - name: Placeholder check
         run: |
-          if grep -rInE "YOUR-ORG|your-org|YOUR_ORG" --exclude-dir=.git --exclude-dir=spec . ; then exit 1; fi
+          if grep -rInE "YOUR[-]ORG|your[-]org|YOUR[_]ORG" --exclude-dir=.git --exclude-dir=spec . ; then exit 1; fi
       - name: Generate every example server and run the harness
         run: python tests/run_examples.py
